@@ -34,8 +34,15 @@ const VOL_WINDOW = 18;
 const TOP_K = 3;
 const FIRST_REBALANCE = 12;
 const REBALANCE_EVERY = 12;
-const WEIGHTS_BPS = [2450, 2450, 2450];
-const SCORE_FLOOR = 0.2;
+const WEIGHTS_BPS = [2450, 2450, 2450]; // 24.5% each: just under the 25% cap
+const SCORE_FLOOR = 0.2; // vol-adjusted momentum must clear this to hold
+// Breadth scaling: target weights are multiplied by
+// BREADTH_FLOOR + BREADTH_SLOPE * (share of names scoring above zero),
+// so even a one-name rally keeps 35% of its target size while a fully
+// broad tape trades at full size. Named here so the sizing rule can be
+// audited (and tuned) without hunting magic numbers in the rebalance.
+const BREADTH_FLOOR = 0.35;
+const BREADTH_SLOPE = 0.65;
 const SLIPPAGE_BPS = 300;
 const MIN_NOTIONAL = 1_000_000n;
 
@@ -138,7 +145,7 @@ await runBars({
     if (scores.size === 0) return [];
     const keep = ranked.slice(0, TOP_K).filter((s) => scores.get(s)! > SCORE_FLOOR);
     const breadth = [...scores.values()].filter((v) => v > 0).length / scores.size;
-    const scale = 0.35 + 0.65 * breadth;
+    const scale = BREADTH_FLOOR + BREADTH_SLOPE * breadth;
     const targets = new Map<string, bigint>();
     keep.forEach((symbol, i) => {
       targets.set(symbol, BigInt(Math.floor((Number(state.equity) * WEIGHTS_BPS[i]) / 10_000 * scale)));
